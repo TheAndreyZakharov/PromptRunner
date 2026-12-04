@@ -83,7 +83,10 @@ function render() {
 }
 
 function wire() {
-  if (!latest && storedProgress?.last_successful_id) {
+  if (!latest && summary?.next_question_id) {
+    const status = document.querySelector(".status-message");
+    if (status) status.textContent = "Банк синхронизирован: следующий вопрос " + summary.next_question_id + ".";
+  } else if (!latest && storedProgress?.last_successful_id && storedProgress.bank_root === settings.bank_root && storedProgress.active_language === settings.active_language) {
     const status = document.querySelector(".status-message");
     if (status) status.textContent = "Сохранённый прогресс: последний успешный ID " + storedProgress.last_successful_id + ". Следующий запуск продолжит дальше.";
   }
@@ -165,7 +168,7 @@ async function captureTemplate(kind: "sample_busy" | "sample_ready" | "sample_em
 async function saveSettings() { try { await invoke("save_settings", { settings }); } catch (error) { showError(String(error)); } }
 async function chooseBank() { try { const path = await invoke<string | null>("choose_bank_directory"); if (path) { settings.bank_root = path; startId = ""; summary = null; await saveSettings(); render(); await validate(); } } catch (error) { showError(String(error)); } }
 async function fillPromptPreview() { if (!startId.trim() || !settings.bank_root) return; try { const prompt = await invoke<string>("build_prompt", { request: { bank_root: settings.bank_root, active_language: settings.active_language, question_id: startId.trim() } }); const target = document.querySelector("#prompt-preview"); if (target) target.textContent = prompt; } catch { /* validate already reports a malformed bank */ } }
-async function validate() { try { summary = await invoke<Summary>("validate_bank", { root: settings.bank_root, language: settings.active_language }); startId = summary.next_question_id ?? ""; render(); await fillPromptPreview(); } catch (error) { showError(String(error)); } }
+async function validate() { try { summary = await invoke<Summary>("validate_bank", { root: settings.bank_root, language: settings.active_language }); storedProgress = await invoke<ProgressState>("load_progress"); startId = summary.next_question_id ?? ""; render(); await fillPromptPreview(); } catch (error) { showError(String(error)); } }
 async function previewPrompt() { try { const questionId = startId.trim(); if (!questionId) throw new Error("Для предпросмотра укажите стартовый ID"); await fillPromptPreview(); const details = document.querySelector<HTMLDetailsElement>(".prompt-preview"); if (details) details.open = true; } catch (error) { showError(String(error)); } }
 async function startRun() {
   try {

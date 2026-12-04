@@ -27,7 +27,30 @@ struct AppState {
 
 #[tauri::command]
 fn validate_bank(root: String, language: String) -> Result<BankSummary, String> {
-    bank::summary(Path::new(&root), &language).map_err(|e| e.to_string())
+    let summary = bank::summary(Path::new(&root), &language).map_err(|e| e.to_string())?;
+    let normalized_language = bank::normalize_language(&language)
+        .ok_or_else(|| "Активный язык должен быть RU или EN".to_string())?;
+    let fingerprint =
+        bank::fingerprint(Path::new(&root), &normalized_language).map_err(|e| e.to_string())?;
+    let mut saved = progress::load().map_err(|e| e.to_string())?;
+    if saved.bank_root == root
+        && saved.active_language == normalized_language
+        && saved.bank_fingerprint != fingerprint
+        && (saved.last_successful_id.is_some() || saved.current_question_id.is_some())
+    {
+        // The bank was edited outside the runner (for example, questions were
+        // removed). Do not show the old run position or reject the next run
+        // with a stale fingerprint: the validated bank is the source of truth.
+        saved.bank_fingerprint = fingerprint;
+        saved.current_question_id = None;
+        saved.last_successful_id = None;
+        saved.processed = 0;
+        saved.session_limit = None;
+        saved.status = "READY".into();
+        progress::updated(&mut saved);
+        progress::save(&saved).map_err(|e| e.to_string())?;
+    }
+    Ok(summary)
 }
 
 #[tauri::command]
